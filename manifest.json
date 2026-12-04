@@ -1,0 +1,8 @@
+{
+  "name": "AWN Games Check-In",
+  "short_name": "Games Check-In",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#faf6ef",
+  "theme_color": "#7a3e2b"
+}

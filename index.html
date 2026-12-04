@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Games Check-In">
+<meta name="theme-color" content="#7a3e2b">
+<link rel="manifest" href="manifest.json">
+<title>Games Check-In</title>
+<style>
+  :root {
+    --bg: #faf6ef; --card: #ffffff; --ink: #2b2420; --muted: #6f655d; --line: #e6dccd;
+    --brand: #7a3e2b; --ok: #2f7d4f; --okbg: #e5f4e4; --ex: #8a6d1e; --exbg: #f9eeda;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1d1916; --card: #28221e; --ink: #f3ece4; --muted: #b5aaa0; --line: #3d342e;
+      --brand: #e0a084; --ok: #7fd19b; --okbg: #1f3a29; --ex: #e8c46c; --exbg: #3a3020; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); font-size: 18px; }
+  header { position: sticky; top: 0; background: var(--bg); padding: 14px 16px 10px; border-bottom: 1px solid var(--line); z-index: 2; }
+  h1 { margin: 0; font-size: 21px; color: var(--brand); }
+  .sub { color: var(--muted); font-size: 15px; margin-top: 2px; }
+  .count { font-size: 17px; margin-top: 8px; font-weight: 600; }
+  input[type=search] { width: 100%; font-size: 19px; padding: 12px 14px; margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); }
+  main { padding: 8px 16px 120px; }
+  .row { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin: 8px 0; }
+  .row.paid { background: var(--okbg); border-color: var(--ok); }
+  .row.excused { background: var(--exbg); border-color: var(--ex); }
+  .who { flex: 1; min-width: 0; }
+  .name { font-weight: 600; font-size: 19px; overflow-wrap: anywhere; }
+  .table { color: var(--muted); font-size: 16px; margin-top: 2px; }
+  .table b { color: var(--ink); font-size: 18px; }
+  button { font: inherit; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); padding: 10px 12px; cursor: pointer; }
+  .pay { min-width: 104px; font-weight: 600; }
+  .paid .pay { background: var(--ok); color: #fff; border-color: var(--ok); }
+  .exc { font-size: 14px; padding: 8px 9px; color: var(--muted); }
+  .excused .exc { background: var(--ex); color: #fff; border-color: var(--ex); }
+  footer { position: fixed; bottom: 0; left: 0; right: 0; background: var(--bg); border-top: 1px solid var(--line); padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); display: flex; gap: 10px; }
+  footer button { flex: 1; padding: 14px; font-weight: 600; }
+  .primary { background: var(--brand); color: #fff; border-color: var(--brand); }
+  .empty { text-align: center; color: var(--muted); padding: 40px 10px; line-height: 1.5; }
+  .note { font-size: 14px; color: var(--muted); margin: 14px 2px; line-height: 1.45; }
+  dialog { border: none; border-radius: 14px; max-width: 520px; width: calc(100% - 32px); background: var(--card); color: var(--ink); }
+  dialog textarea { width: 100%; height: 130px; font-size: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
+  .toast { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 999px; font-size: 15px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header>
+  <h1>AWN Games Check-In</h1>
+  <div class="sub" id="session">No list loaded yet</div>
+  <div class="count" id="count"></div>
+  <input type="search" id="q" placeholder="Search a name" autocomplete="off" aria-label="Search a name">
+</header>
+<main id="list"></main>
+<footer>
+  <button id="sendBtn" class="primary">Send results</button>
+  <button id="moreBtn">Load tables</button>
+</footer>
+
+<dialog id="sendDlg">
+  <h3 style="margin-top:0">Send results to the organiser</h3>
+  <p class="note" style="margin-top:0">Tap Share (or Copy) and send it to the organiser on WhatsApp. If you have no signal, send it later. Your ticks stay saved on this phone, even if you close the page.</p>
+  <textarea id="codeOut" readonly></textarea>
+  <p style="display:flex;gap:10px"><button id="shareBtn" class="primary" style="flex:1">Share</button><button id="copyBtn" style="flex:1">Copy</button><button id="closeSend" style="flex:1">Close</button></p>
+</dialog>
+
+<dialog id="moreDlg">
+  <h3 style="margin-top:0">Load the tables</h3>
+  <p class="note" style="margin-top:0">In the WhatsApp group, press and hold the tables message, tap Copy, then paste it here.</p>
+  <textarea id="linkIn" placeholder="Paste the WhatsApp tables message"></textarea>
+  <p style="display:flex;gap:10px"><button id="loadBtn" class="primary" style="flex:1">Load tables</button><button id="closeMore" style="flex:1">Close</button></p>
+  <p class="note">Loading a new message for the same session keeps the ticks you have already made.</p>
+  <p class="note">Tip: add this page to your Home Screen so it opens without internet.</p>
+</dialog>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  var KEY = 'awn-games-checkin-v1';
+  var state = load() || { session: null, title: '', people: [], marks: {} };
+
+  function load() { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+
+  // Text <-> base64url that is safe for any name (Arabic, accents...).
+  function b64e(str) {
+    var bytes = new TextEncoder().encode(str), bin = '';
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function b64d(s) {
+    s = s.replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4) s += '=';
+    var bin = atob(s), bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  }
+
+  // List format (made by the sheet): {s: session id, t: title, p: [[name, table, game], ...]}
+  function loadFromHash(hash) {
+    var m = String(hash || '').match(/[#&]d=([A-Za-z0-9_-]+)/);
+    if (!m) return false;
+    var data;
+    try { data = JSON.parse(b64d(m[1])); } catch (e) { toast('That link looks incomplete'); return false; }
+    if (!data || !data.s || !Array.isArray(data.p)) { toast('That link looks incomplete'); return false; }
+    var keepMarks = state.session === data.s ? state.marks : {};
+    state = { session: data.s, title: data.t || '', people: data.p, marks: keepMarks };
+    save();
+    return true;
+  }
+
+  // Reads the WhatsApp tables message the sheet makes, for example:
+  //   *Thursday 10 December: tables*
+  //   *Table 1: Hearts*
+  //   • Amira (teaching Dana)
+  //   • Dana (new to Hearts)
+  function loadFromWhatsApp(text) {
+    var lines = String(text || '').split(/\r?\n/);
+    var title = '', people = [], table = null, game = '';
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i].replace(/^\[[^\]]*\]\s*[^:]*:\s*/, '').trim(); // drop "[date] Name:" if copied with it
+      if (!line) continue;
+      var plain = line.replace(/\*/g, '').trim();
+      if (/^waiting list/i.test(plain) || /^if you signed up/i.test(plain)) { table = null; continue; }
+      var t = plain.match(/^Table\s+([0-9A-Za-z]+)\s*[:\-\u2013]\s*(.+)$/i);
+      if (t) { table = t[1]; game = t[2].trim(); continue; }
+      if (!title && /:\s*tables$/i.test(plain)) { title = plain.replace(/:\s*tables$/i, '').trim(); continue; }
+      var b = line.match(/^[\u2022\-\u00b7]\s*(.+)$/);
+      if (b && table) {
+        var name = b[1].replace(/\s*\((teaching|new to)[^)]*\)\s*$/i, '').trim();
+        if (name) people.push([name, table, game]);
+      }
+    }
+    if (!people.length) { toast('No tables found in that message'); return false; }
+    var id = 'wa:' + (title || 'session');
+    var keepMarks = state.session === id ? state.marks : {};
+    state = { session: id, title: title || 'Games session', people: people, marks: keepMarks };
+    save();
+    return true;
+  }
+
+  if (loadFromHash(location.hash)) {
+    history.replaceState(null, '', location.pathname); // keep the address short
+    setTimeout(function () { toast('List loaded. It stays on this phone.'); }, 50);
+  }
+
+  var listEl = document.getElementById('list');
+  var q = document.getElementById('q');
+
+  function render() {
+    document.getElementById('session').textContent = state.session ? (state.title || 'Games session') : 'No list loaded yet';
+    var total = state.people.length;
+    var paid = 0, exc = 0;
+    state.people.forEach(function (p) { var m = state.marks[p[0]]; if (m === 'paid') paid++; else if (m === 'excused') exc++; });
+    document.getElementById('count').textContent = total ? (paid + ' of ' + total + ' paid and here' + (exc ? ' · ' + exc + ' excused' : '')) : '';
+    if (!total) {
+      listEl.innerHTML = '<div class="empty">No tables loaded yet.<br><br>Copy the tables message from the WhatsApp group, then tap <b>Load tables</b> below and paste it.</div>';
+      return;
+    }
+    var term = q.value.trim().toLowerCase();
+    var people = state.people.slice().sort(function (a, b) { return a[0].localeCompare(b[0]); })
+      .filter(function (p) { return !term || p[0].toLowerCase().indexOf(term) >= 0; });
+    listEl.innerHTML = '';
+    if (!people.length) { listEl.innerHTML = '<div class="empty">No one called "' + esc(term) + '" on the list.</div>'; return; }
+    people.forEach(function (p) {
+      var mark = state.marks[p[0]] || '';
+      var row = document.createElement('div');
+      row.className = 'row ' + mark;
+      row.innerHTML = '<div class="who"><div class="name">' + esc(p[0]) + '</div>' +
+        '<div class="table">Table <b>' + esc(String(p[1])) + '</b> · ' + esc(p[2]) + '</div></div>' +
+        '<button class="exc" aria-pressed="' + (mark === 'excused') + '">Excused</button>' +
+        '<button class="pay" aria-pressed="' + (mark === 'paid') + '">' + (mark === 'paid' ? '✓ Paid' : 'Paid') + '</button>';
+      row.querySelector('.pay').onclick = function () { setMark(p[0], mark === 'paid' ? '' : 'paid'); };
+      row.querySelector('.exc').onclick = function () { setMark(p[0], mark === 'excused' ? '' : 'excused'); };
+      listEl.appendChild(row);
+    });
+  }
+
+  function setMark(name, mark) {
+    if (mark) state.marks[name] = mark; else delete state.marks[name];
+    save();
+    render();
+  }
+
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  function toast(msg) {
+    var t = document.getElementById('toast');
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(toast.timer); toast.timer = setTimeout(function () { t.classList.remove('show'); }, 2200);
+  }
+
+  // Results code: AWN-CHECKIN:<base64 of {s, paid:[names], excused:[names]}>
+  function resultsCode() {
+    var paid = [], excused = [];
+    Object.keys(state.marks).forEach(function (n) { (state.marks[n] === 'paid' ? paid : excused).push(n); });
+    return 'AWN-CHECKIN:' + b64e(JSON.stringify({ s: state.session, paid: paid, excused: excused }));
+  }
+
+  q.oninput = render;
+  var sendDlg = document.getElementById('sendDlg'), moreDlg = document.getElementById('moreDlg');
+  document.getElementById('sendBtn').onclick = function () {
+    if (!state.session) { toast('Load the tables first'); return; }
+    document.getElementById('codeOut').value = 'Games check-in results (' + (state.title || 'session') + '):\n' + resultsCode();
+    sendDlg.showModal();
+  };
+  document.getElementById('shareBtn').onclick = function () {
+    var text = document.getElementById('codeOut').value;
+    if (navigator.share) navigator.share({ text: text }).catch(function () {});
+    else copy(text);
+  };
+  document.getElementById('copyBtn').onclick = function () { copy(document.getElementById('codeOut').value); };
+  document.getElementById('closeSend').onclick = function () { sendDlg.close(); };
+  document.getElementById('moreBtn').onclick = function () { moreDlg.showModal(); };
+  document.getElementById('closeMore').onclick = function () { moreDlg.close(); };
+  document.getElementById('loadBtn').onclick = function () {
+    var v = document.getElementById('linkIn').value;
+    var ok = /[#&]d=/.test(v) ? loadFromHash(v.slice(v.indexOf('#'))) : loadFromWhatsApp(v);
+    if (ok) { moreDlg.close(); document.getElementById('linkIn').value = ''; toast(state.people.length + ' people loaded'); render(); }
+  };
+
+  function copy(text) {
+    var ta = document.getElementById('codeOut');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { toast('Copied'); }, function () { ta.select(); document.execCommand('copy'); toast('Copied'); });
+    } else { ta.select(); document.execCommand('copy'); toast('Copied'); }
+  }
+
+  window.addEventListener('hashchange', function () { if (loadFromHash(location.hash)) { history.replaceState(null, '', location.pathname); render(); toast('List loaded'); } });
+
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  }
+  render();
+})();
+</script>
+</body>
+</html>
