@@ -82,7 +82,7 @@
   <p class="note" style="margin-top:0">In the WhatsApp group, press and hold the tables message, tap Copy, then paste it here.</p>
   <textarea id="linkIn" placeholder="Paste the WhatsApp tables message"></textarea>
   <p style="display:flex;gap:10px"><button id="loadBtn" class="primary" style="flex:1">Load tables</button><button id="closeMore" style="flex:1">Close</button></p>
-  <p class="note">Loading a new message for the same session keeps the ticks you have already made.</p>
+  <label id="keepWrap" class="note" style="display:none;align-items:center;gap:8px"><input type="checkbox" id="keepTicks" style="width:22px;height:22px"> Same session: keep the ticks I've already made</label>
   <p class="note">Tip: add this page to your Home Screen so it opens without internet.</p>
 </dialog>
 
@@ -132,7 +132,7 @@
   //   *Table 1: Hearts*
   //   • Amira (teaching Dana)
   //   • Dana (new to Hearts)
-  function loadFromWhatsApp(text) {
+  function loadFromWhatsApp(text, keep) {
     var lines = String(text || '').split(/\r?\n/);
     var title = '', people = [], table = null, game = '';
     for (var i = 0; i < lines.length; i++) {
@@ -163,7 +163,8 @@
     }
     if (!people.length) { toast('No tables found in that message'); return false; }
     var id = 'wa:' + (title || 'session');
-    var keepMarks = state.session === id ? state.marks : {};
+    // A new list starts with no ticks, unless the volunteer says it's the same session.
+    var keepMarks = keep ? state.marks : {};
     state = { session: id, title: title || 'Games session', people: people, marks: keepMarks };
     save();
     return true;
@@ -290,11 +291,17 @@
   };
   document.getElementById('copyBtn').onclick = function () { copy(document.getElementById('codeOut').value); };
   document.getElementById('closeSend').onclick = function () { sendDlg.close(); };
-  document.getElementById('moreBtn').onclick = function () { moreDlg.showModal(); };
+  document.getElementById('moreBtn').onclick = function () {
+    var hasTicks = Object.keys(state.marks || {}).length > 0;
+    document.getElementById('keepWrap').style.display = hasTicks ? 'flex' : 'none';
+    document.getElementById('keepTicks').checked = false;
+    moreDlg.showModal();
+  };
   document.getElementById('closeMore').onclick = function () { moreDlg.close(); };
   document.getElementById('loadBtn').onclick = function () {
     var v = document.getElementById('linkIn').value;
-    var ok = /[#&]d=/.test(v) ? loadFromHash(v.slice(v.indexOf('#'))) : loadFromWhatsApp(v);
+    var keep = document.getElementById('keepTicks').checked;
+    var ok = /[#&]d=/.test(v) ? loadFromHash(v.slice(v.indexOf('#'))) : loadFromWhatsApp(v, keep);
     if (ok) { moreDlg.close(); document.getElementById('linkIn').value = ''; toast(state.people.length + ' people loaded'); render(); }
   };
 
