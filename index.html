@@ -11,11 +11,11 @@
 <style>
   :root {
     --bg: #faf6ef; --card: #ffffff; --ink: #2b2420; --muted: #6f655d; --line: #e6dccd;
-    --brand: #7a3e2b; --ok: #2f7d4f; --okbg: #e5f4e4; --ex: #8a6d1e; --exbg: #f9eeda;
+    --brand: #7a3e2b; --ok: #2f7d4f; --okbg: #e5f4e4; --ex: #8a6d1e; --exbg: #f9eeda; --ns: #a33a3a; --nsbg: #fbebeb;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #1d1916; --card: #28221e; --ink: #f3ece4; --muted: #b5aaa0; --line: #3d342e;
-      --brand: #e0a084; --ok: #7fd19b; --okbg: #1f3a29; --ex: #e8c46c; --exbg: #3a3020; }
+      --brand: #e0a084; --ok: #7fd19b; --okbg: #1f3a29; --ex: #e8c46c; --exbg: #3a3020; --ns: #ef8a8a; --nsbg: #3d2222; }
   }
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); font-size: 18px; }
@@ -33,10 +33,19 @@
   .table { color: var(--muted); font-size: 16px; margin-top: 2px; }
   .table b { color: var(--ink); font-size: 18px; }
   button { font: inherit; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); padding: 10px 12px; cursor: pointer; }
-  .pay { min-width: 104px; font-weight: 600; }
-  .paid .pay { background: var(--ok); color: #fff; border-color: var(--ok); }
-  .exc { font-size: 14px; padding: 8px 9px; color: var(--muted); }
+  .pay { font-weight: 600; }
+  .btns { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+  .payrow, .otherrow { display: flex; gap: 6px; }
+  .pay { min-width: 64px; }
+  .pay.expected { border: 2px solid var(--ok); }
+  .pay.on { background: var(--ok); color: #fff; border-color: var(--ok); }
+  .small { font-size: 13px; padding: 6px 8px; color: var(--muted); flex: 1; }
   .excused .exc { background: var(--ex); color: #fff; border-color: var(--ex); }
+  .noshow { background: var(--nsbg); border-color: var(--ns); }
+  .noshow .ns { background: var(--ns); color: #fff; border-color: var(--ns); }
+  .price { font-size: 15px; color: var(--muted); margin-top: 3px; }
+  .price b { color: var(--ink); }
+  .divider { margin: 18px 2px 4px; font-size: 14px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
   footer { position: fixed; bottom: 0; left: 0; right: 0; background: var(--bg); border-top: 1px solid var(--line); padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); display: flex; gap: 10px; }
   footer button { flex: 1; padding: 14px; font-weight: 600; }
   .primary { background: var(--brand); color: #fff; border-color: var(--brand); }
@@ -83,6 +92,7 @@
 (function () {
   var KEY = 'awn-games-checkin-v1';
   var state = load() || { session: null, title: '', people: [], marks: {} };
+  Object.keys(state.marks || {}).forEach(function (n) { if (state.marks[n] === 'paid') state.marks[n] = 'paid:'; });
 
   function load() { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
@@ -132,8 +142,11 @@
       if (!title && /:\s*tables$/i.test(plain)) { title = plain.replace(/:\s*tables$/i, '').trim(); continue; }
       var b = line.match(/^[\u2022\-\u00b7]\s*(.+)$/);
       if (b && table) {
-        var name = b[1].replace(/\s*\((teaching|new to)[^)]*\)\s*$/i, '').trim();
-        if (name) people.push([name, table, game]);
+        var rest = b[1], price = '', note = '';
+        var pm = rest.match(/\s+[\u2014\u2013-]\s+(\d+)\s*(\(([^)]*)\))?\s*$/);
+        if (pm) { price = pm[1]; note = pm[3] || ''; rest = rest.slice(0, pm.index); }
+        var name = rest.replace(/\s*\((teaching|new to)[^)]*\)\s*$/i, '').trim();
+        if (name) people.push([name, table, game, price, note]);
       }
     }
     if (!people.length) { toast('No tables found in that message'); return false; }
@@ -149,34 +162,73 @@
     setTimeout(function () { toast('List loaded. It stays on this phone.'); }, 50);
   }
 
+  function priceOptions() {
+    var seen = {};
+    state.people.forEach(function (p) { if (p[3]) seen[p[3]] = true; });
+    var list = Object.keys(seen).map(Number).sort(function (a, b) { return a - b; });
+    return list.length ? list : [35, 45];
+  }
+  function isDone(mark) { return !!mark; }
+
   var listEl = document.getElementById('list');
   var q = document.getElementById('q');
 
   function render() {
     document.getElementById('session').textContent = state.session ? (state.title || 'Games session') : 'No list loaded yet';
     var total = state.people.length;
-    var paid = 0, exc = 0;
-    state.people.forEach(function (p) { var m = state.marks[p[0]]; if (m === 'paid') paid++; else if (m === 'excused') exc++; });
-    document.getElementById('count').textContent = total ? (paid + ' of ' + total + ' paid and here' + (exc ? ' · ' + exc + ' excused' : '')) : '';
+    var paid = 0, exc = 0, ns = 0, money = 0;
+    state.people.forEach(function (p) {
+      var m = state.marks[p[0]] || '';
+      if (/^paid:/.test(m)) { paid++; money += Number(m.slice(5)) || 0; }
+      else if (m === 'excused') exc++;
+      else if (m === 'noshow') ns++;
+    });
+    var left = total - paid - exc - ns;
+    document.getElementById('count').textContent = total
+      ? (paid + ' of ' + total + ' paid · ' + money + ' collected' + (left ? ' · ' + left + ' still to come' : '') +
+         (exc ? ' · ' + exc + ' excused' : '') + (ns ? ' · ' + ns + ' no show' : ''))
+      : '';
     if (!total) {
-      listEl.innerHTML = '<div class="empty">No tables loaded yet.<br><br>Copy the tables message from the WhatsApp group, then tap <b>Load tables</b> below and paste it.</div>';
+      listEl.innerHTML = '<div class="empty">No tables loaded yet.<br><br>Copy the tables message from WhatsApp, then tap <b>Load tables</b> below and paste it.</div>';
       return;
     }
     var term = q.value.trim().toLowerCase();
-    var people = state.people.slice().sort(function (a, b) { return a[0].localeCompare(b[0]); })
-      .filter(function (p) { return !term || p[0].toLowerCase().indexOf(term) >= 0; });
+    var opts = priceOptions();
+    // First name A to Z; anyone already dealt with drops to the bottom.
+    var people = state.people.slice()
+      .filter(function (p) { return !term || p[0].toLowerCase().indexOf(term) >= 0; })
+      .sort(function (a, b) {
+        var da = isDone(state.marks[a[0]]) ? 1 : 0, db = isDone(state.marks[b[0]]) ? 1 : 0;
+        return (da - db) || a[0].localeCompare(b[0]);
+      });
     listEl.innerHTML = '';
     if (!people.length) { listEl.innerHTML = '<div class="empty">No one called "' + esc(term) + '" on the list.</div>'; return; }
+    var shownDivider = false;
     people.forEach(function (p) {
       var mark = state.marks[p[0]] || '';
+      if (mark && !shownDivider) {
+        shownDivider = true;
+        var d = document.createElement('div'); d.className = 'divider'; d.textContent = 'Done';
+        listEl.appendChild(d);
+      }
+      var cls = /^paid:/.test(mark) ? 'paid' : mark;
       var row = document.createElement('div');
-      row.className = 'row ' + mark;
+      row.className = 'row ' + cls;
+      var priceLine = p[3] ? '<div class="price">Pays <b>' + esc(p[3]) + '</b>' + (p[4] ? ' · ' + esc(p[4]) : '') + '</div>' : '';
+      var payBtns = opts.map(function (amt) {
+        var on = mark === 'paid:' + amt;
+        return '<button class="pay' + (on ? ' on' : '') + (String(amt) === String(p[3]) ? ' expected' : '') + '" data-amt="' + amt + '">' +
+          (on ? '✓ ' : '') + 'Paid ' + amt + '</button>';
+      }).join('');
       row.innerHTML = '<div class="who"><div class="name">' + esc(p[0]) + '</div>' +
-        '<div class="table">Table <b>' + esc(String(p[1])) + '</b> · ' + esc(p[2]) + '</div></div>' +
-        '<button class="exc" aria-pressed="' + (mark === 'excused') + '">Excused</button>' +
-        '<button class="pay" aria-pressed="' + (mark === 'paid') + '">' + (mark === 'paid' ? '✓ Paid' : 'Paid') + '</button>';
-      row.querySelector('.pay').onclick = function () { setMark(p[0], mark === 'paid' ? '' : 'paid'); };
+        '<div class="table">Table <b>' + esc(String(p[1])) + '</b> · ' + esc(p[2]) + '</div>' + priceLine + '</div>' +
+        '<div class="btns"><div class="payrow">' + payBtns + '</div>' +
+        '<div class="otherrow"><button class="small exc">Excused</button><button class="small ns">No show</button></div></div>';
+      Array.prototype.forEach.call(row.querySelectorAll('.pay'), function (btn) {
+        btn.onclick = function () { var v = 'paid:' + btn.getAttribute('data-amt'); setMark(p[0], mark === v ? '' : v); };
+      });
       row.querySelector('.exc').onclick = function () { setMark(p[0], mark === 'excused' ? '' : 'excused'); };
+      row.querySelector('.ns').onclick = function () { setMark(p[0], mark === 'noshow' ? '' : 'noshow'); };
       listEl.appendChild(row);
     });
   }
@@ -197,15 +249,22 @@
 
   // Results code: AWN-CHECKIN:<base64 of {s, paid:[names], excused:[names]}>
   function resultsCode() {
-    var paid = [], excused = [];
-    Object.keys(state.marks).forEach(function (n) { (state.marks[n] === 'paid' ? paid : excused).push(n); });
-    return 'AWN-CHECKIN:' + b64e(JSON.stringify({ s: state.session, paid: paid, excused: excused }));
+    var paidAmt = {}, excused = [], noShow = [];
+    Object.keys(state.marks).forEach(function (n) {
+      var m = state.marks[n];
+      if (/^paid:/.test(m)) paidAmt[n] = Number(m.slice(5));
+      else if (m === 'excused') excused.push(n);
+      else if (m === 'noshow') noShow.push(n);
+    });
+    return 'AWN-CHECKIN:' + b64e(JSON.stringify({ s: state.session, paidAmt: paidAmt, excused: excused, noShow: noShow }));
   }
 
   q.oninput = render;
   var sendDlg = document.getElementById('sendDlg'), moreDlg = document.getElementById('moreDlg');
   document.getElementById('sendBtn').onclick = function () {
     if (!state.session) { toast('Load the tables first'); return; }
+    var left = state.people.filter(function (p) { return !state.marks[p[0]]; }).map(function (p) { return p[0]; });
+    if (left.length && !confirm(left.length + ' people are not marked yet (' + left.slice(0, 5).join(', ') + (left.length > 5 ? '...' : '') + '). They will count as no shows. Send anyway?')) return;
     document.getElementById('codeOut').value = 'Games check-in results (' + (state.title || 'session') + '):\n' + resultsCode();
     sendDlg.showModal();
   };
