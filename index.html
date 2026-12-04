@@ -34,12 +34,12 @@
   .table b { color: var(--ink); font-size: 18px; }
   button { font: inherit; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); padding: 10px 12px; cursor: pointer; }
   .pay { font-weight: 600; }
-  .btns { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+  .btns { display: flex; flex-direction: column; gap: 6px; align-items: stretch; width: 164px; flex: none; }
   .payrow, .otherrow { display: flex; gap: 6px; }
-  .pay { min-width: 64px; }
+  .payrow .pay { flex: 1; padding: 10px 6px; }
   .pay.expected { border: 2px solid var(--ok); }
   .pay.on { background: var(--ok); color: #fff; border-color: var(--ok); }
-  .small { font-size: 13px; padding: 6px 8px; color: var(--muted); flex: 1; }
+  .small { font-size: 13px; padding: 6px 4px; color: var(--muted); flex: 1; white-space: nowrap; }
   .excused .exc { background: var(--ex); color: #fff; border-color: var(--ex); }
   .noshow { background: var(--nsbg); border-color: var(--ns); }
   .noshow .ns { background: var(--ns); color: #fff; border-color: var(--ns); }
@@ -91,6 +91,9 @@
 <script>
 (function () {
   var KEY = 'awn-games-checkin-v1';
+  // Prices. Change these two numbers if the prices change.
+  var MEMBER_PRICE = 35;   // British Club members
+  var FULL_PRICE = 45;     // everyone else
   var state = load() || { session: null, title: '', people: [], marks: {} };
   Object.keys(state.marks || {}).forEach(function (n) { if (state.marks[n] === 'paid') state.marks[n] = 'paid:'; });
 
@@ -142,11 +145,20 @@
       if (!title && /:\s*tables$/i.test(plain)) { title = plain.replace(/:\s*tables$/i, '').trim(); continue; }
       var b = line.match(/^[\u2022\-\u00b7]\s*(.+)$/);
       if (b && table) {
-        var rest = b[1], price = '', note = '';
-        var pm = rest.match(/\s+[\u2014\u2013-]\s+(\d+)\s*(\(([^)]*)\))?\s*$/);
-        if (pm) { price = pm[1]; note = pm[3] || ''; rest = rest.slice(0, pm.index); }
-        var name = rest.replace(/\s*\((teaching|new to)[^)]*\)\s*$/i, '').trim();
-        if (name) people.push([name, table, game, price, note]);
+        // "• Dana (new to Euchre) (club member)": peel the notes off the end.
+        var rest = b[1], member = '';
+        var pm = rest.match(/\s+[\u2014\u2013-]\s+\d+.*$/); // older lists had a price at the end
+        if (pm) rest = rest.slice(0, pm.index);
+        var m;
+        while ((m = rest.match(/\s*\(([^()]*)\)\s*$/))) {
+          var note = m[1].toLowerCase();
+          if (note.indexOf('check card') >= 0) member = 'check';
+          else if (note.indexOf('club member') >= 0) member = 'member';
+          else if (!/^(teaching|new to)/.test(note)) break; // part of the name
+          rest = rest.slice(0, m.index);
+        }
+        var name = rest.trim();
+        if (name) people.push([name, table, game, member]);
       }
     }
     if (!people.length) { toast('No tables found in that message'); return false; }
@@ -162,11 +174,12 @@
     setTimeout(function () { toast('List loaded. It stays on this phone.'); }, 50);
   }
 
-  function priceOptions() {
-    var seen = {};
-    state.people.forEach(function (p) { if (p[3]) seen[p[3]] = true; });
-    var list = Object.keys(seen).map(Number).sort(function (a, b) { return a - b; });
-    return list.length ? list : [35, 45];
+  // Which buttons a person gets: members only the member price, everyone else only
+  // the full price. "Says member, check card" gets both, and the volunteer picks.
+  function priceOptions(p) {
+    if (p[3] === 'member') return [MEMBER_PRICE];
+    if (p[3] === 'check') return [MEMBER_PRICE, FULL_PRICE];
+    return [FULL_PRICE];
   }
   function isDone(mark) { return !!mark; }
 
@@ -193,7 +206,6 @@
       return;
     }
     var term = q.value.trim().toLowerCase();
-    var opts = priceOptions();
     // First name A to Z; anyone already dealt with drops to the bottom.
     var people = state.people.slice()
       .filter(function (p) { return !term || p[0].toLowerCase().indexOf(term) >= 0; })
@@ -214,10 +226,13 @@
       var cls = /^paid:/.test(mark) ? 'paid' : mark;
       var row = document.createElement('div');
       row.className = 'row ' + cls;
-      var priceLine = p[3] ? '<div class="price">Pays <b>' + esc(p[3]) + '</b>' + (p[4] ? ' · ' + esc(p[4]) : '') + '</div>' : '';
+      var opts = priceOptions(p);
+      var priceLine = '<div class="price">' + (p[3] === 'member' ? 'Club member · collect <b>' + MEMBER_PRICE + '</b>'
+        : p[3] === 'check' ? 'Says club member: <b>' + MEMBER_PRICE + '</b> with card, otherwise <b>' + FULL_PRICE + '</b>'
+        : 'Collect <b>' + FULL_PRICE + '</b>') + '</div>';
       var payBtns = opts.map(function (amt) {
         var on = mark === 'paid:' + amt;
-        return '<button class="pay' + (on ? ' on' : '') + (String(amt) === String(p[3]) ? ' expected' : '') + '" data-amt="' + amt + '">' +
+        return '<button class="pay' + (on ? ' on' : '') + '" data-amt="' + amt + '">' +
           (on ? '✓ ' : '') + 'Paid ' + amt + '</button>';
       }).join('');
       row.innerHTML = '<div class="who"><div class="name">' + esc(p[0]) + '</div>' +
