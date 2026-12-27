@@ -92,8 +92,8 @@
 (function () {
   var KEY = 'awn-games-checkin-v1';
   // Prices. Change these two numbers if the prices change.
-  var MEMBER_PRICE = 35;   // British Club members
-  var FULL_PRICE = 45;     // everyone else
+  var MEMBER_PRICE = 50;   // British Club members
+  var FULL_PRICE = 60;     // everyone else
   var state = load() || { session: null, title: '', people: [], marks: {} };
   Object.keys(state.marks || {}).forEach(function (n) { if (state.marks[n] === 'paid') state.marks[n] = 'paid:'; });
 
