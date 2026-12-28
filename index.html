@@ -79,7 +79,7 @@
 
 <dialog id="moreDlg">
   <h3 style="margin-top:0">Load the tables</h3>
-  <p class="note" style="margin-top:0">In the WhatsApp group, press and hold the tables message, tap Copy, then paste it here.</p>
+  <p class="note" style="margin-top:0">Press and hold the check-in list you were sent on WhatsApp, tap Copy, then paste it here.</p>
   <textarea id="linkIn" placeholder="Paste the WhatsApp tables message"></textarea>
   <p style="display:flex;gap:10px"><button id="loadBtn" class="primary" style="flex:1">Load tables</button><button id="closeMore" style="flex:1">Close</button></p>
   <label id="keepWrap" class="note" style="display:none;align-items:center;gap:8px"><input type="checkbox" id="keepTicks" style="width:22px;height:22px"> Same session: keep the ticks I've already made</label>
@@ -177,9 +177,9 @@
     setTimeout(function () { toast('List loaded. It stays on this phone.'); }, 50);
   }
 
-  // Everyone gets both buttons: the volunteer picks the member price if they show a British Club card.
+  // One button: the price for what they said on the form ("(club member)" in the list = member price).
   function priceOptions(p) {
-    return [MEMBER_PRICE, FULL_PRICE];
+    return [p[3] === 'member' ? MEMBER_PRICE : FULL_PRICE];
   }
   function isDone(mark) { return !!mark; }
 
@@ -202,7 +202,7 @@
          (exc ? ' · ' + exc + ' excused' : '') + (ns ? ' · ' + ns + ' no show' : ''))
       : '';
     if (!total) {
-      listEl.innerHTML = '<div class="empty">No tables loaded yet.<br><br>Copy the tables message from WhatsApp, then tap <b>Load tables</b> below and paste it.</div>';
+      listEl.innerHTML = '<div class="empty">No tables loaded yet.<br><br>Copy the check-in list you were sent on WhatsApp, then tap <b>Load tables</b> below and paste it.</div>';
       return;
     }
     var term = q.value.trim().toLowerCase();
@@ -227,21 +227,18 @@
       var row = document.createElement('div');
       row.className = 'row ' + cls;
       var opts = priceOptions(p);
-      var priceLine = '<div class="price">' + '<b>' + MEMBER_PRICE + '</b> with a British Club card, otherwise <b>' + FULL_PRICE + '</b>' + '</div>';
+      var priceLine = '<div class="price">' + (p[3] === 'member' ? 'British Club member · collect <b>' + MEMBER_PRICE + '</b>' : 'Collect <b>' + FULL_PRICE + '</b>') + '</div>';
       var payBtns = opts.map(function (amt) {
         var on = mark === 'paid:' + amt;
         return '<button class="pay' + (on ? ' on' : '') + '" data-amt="' + amt + '">' +
           (on ? '✓ ' : '') + 'Paid ' + amt + '</button>';
       }).join('');
       row.innerHTML = '<div class="who"><div class="name">' + esc(p[0]) + '</div>' +
-        '<div class="table">Table <b>' + esc(String(p[1])) + '</b> · ' + esc(p[2]) + '</div>' + priceLine + '</div>' +
-        '<div class="btns"><div class="payrow">' + payBtns + '</div>' +
-        '<div class="otherrow"><button class="small exc">Excused</button><button class="small ns">No show</button></div></div>';
+        '<div class="table">' + (/[\u2013-]/.test(String(p[1])) ? 'Any of tables <b>' : 'Table <b>') + esc(String(p[1])) + '</b> · ' + esc(p[2]) + '</div>' + priceLine + '</div>' +
+        '<div class="btns"><div class="payrow">' + payBtns + '</div></div>';
       Array.prototype.forEach.call(row.querySelectorAll('.pay'), function (btn) {
         btn.onclick = function () { var v = 'paid:' + btn.getAttribute('data-amt'); setMark(p[0], mark === v ? '' : v); };
       });
-      row.querySelector('.exc').onclick = function () { setMark(p[0], mark === 'excused' ? '' : 'excused'); };
-      row.querySelector('.ns').onclick = function () { setMark(p[0], mark === 'noshow' ? '' : 'noshow'); };
       listEl.appendChild(row);
     });
   }
