@@ -175,12 +175,9 @@
     setTimeout(function () { toast('List loaded. It stays on this phone.'); }, 50);
   }
 
-  // Which buttons a person gets: members only the member price, everyone else only
-  // the full price. "Says member, check card" gets both, and the volunteer picks.
+  // Everyone gets both buttons: the volunteer picks the member price if they show a British Club card.
   function priceOptions(p) {
-    if (p[3] === 'member') return [MEMBER_PRICE];
-    if (p[3] === 'check') return [MEMBER_PRICE, FULL_PRICE];
-    return [FULL_PRICE];
+    return [MEMBER_PRICE, FULL_PRICE];
   }
   function isDone(mark) { return !!mark; }
 
@@ -228,9 +225,7 @@
       var row = document.createElement('div');
       row.className = 'row ' + cls;
       var opts = priceOptions(p);
-      var priceLine = '<div class="price">' + (p[3] === 'member' ? 'Club member · collect <b>' + MEMBER_PRICE + '</b>'
-        : p[3] === 'check' ? 'Says club member: <b>' + MEMBER_PRICE + '</b> with card, otherwise <b>' + FULL_PRICE + '</b>'
-        : 'Collect <b>' + FULL_PRICE + '</b>') + '</div>';
+      var priceLine = '<div class="price">' + '<b>' + MEMBER_PRICE + '</b> with a British Club card, otherwise <b>' + FULL_PRICE + '</b>' + '</div>';
       var payBtns = opts.map(function (amt) {
         var on = mark === 'paid:' + amt;
         return '<button class="pay' + (on ? ' on' : '') + '" data-amt="' + amt + '">' +
