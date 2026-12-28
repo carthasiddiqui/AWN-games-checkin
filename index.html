@@ -140,8 +140,10 @@
       if (!line) continue;
       var plain = line.replace(/\*/g, '').trim();
       if (/^waiting list/i.test(plain) || /^if you signed up/i.test(plain)) { table = null; continue; }
-      var t = plain.match(/^Table\s+([0-9A-Za-z]+)\s*[:\-\u2013]\s*(.+)$/i);
-      if (t) { table = t[1]; game = t[2].trim(); continue; }
+      // "Tables 1–4: Rummy (sit at any Rummy table)" or "Table 3: Euchre (teaching table)"
+      var t = plain.match(/^Tables\s+(\d+\s*[\u2013-]\s*\d+)\s*:\s*(.+)$/i) ||
+              plain.match(/^Table\s+([0-9A-Za-z]+)\s*[:\-\u2013]\s*(.+)$/i);
+      if (t) { table = t[1].replace(/\s+/g, ''); game = t[2].replace(/\s*\([^()]*\)\s*$/, '').trim(); continue; }
       if (!title && /:\s*tables$/i.test(plain)) { title = plain.replace(/:\s*tables$/i, '').trim(); continue; }
       var b = line.match(/^[\u2022\-\u00b7]\s*(.+)$/);
       if (b && table) {
